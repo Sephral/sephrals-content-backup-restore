@@ -20,7 +20,7 @@ const ENCOUNTER_AUTO_SETTING = "autoEncounterSnapshot";
 const ENCOUNTER_KEEP_SETTING = "encounterKeep";
 const ENCOUNTER_MUSIC_SETTING = "encounterMusic";
 // The Foundry version the module was verified against (see the self-test).
-const TESTED_VERSIONS = Object.freeze({ core: "14.370" });
+const TESTED_VERSIONS = Object.freeze({ core: "14.371" });
 const LEGACY_FLAG = "documentBackups";
 const LEGACY_SCENE_BACKUP_FLAG = "sceneBackup";
 const BACKUP_STORAGE_VERSION = 6;
