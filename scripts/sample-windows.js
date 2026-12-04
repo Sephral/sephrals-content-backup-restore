@@ -3,6 +3,7 @@
 // first. Nothing here writes: the lists are built in memory, no backup file is made, nothing is restored, the settings
 // stay untouched, and every button in the windows only says that it does nothing.
 import { buildMeta } from "./encounter-state.mjs";
+import { buildEntry, DAY_MS } from "./trash-state.mjs";
 import { openSampleChat, openSampleHtml, sampleText } from "./samples.mjs";
 
 export const SAMPLE_MODULE_ID = "sephrals-content-backup-restore";
@@ -77,6 +78,29 @@ export function sampleSnapshots({ now = Date.now(), world = {}, text = (key) => 
     make({ id: "sample-c", kind: "manual", name: label("scbr.sample.nameBeforeTroll"), hoursAgo: 48, scene: mill, sceneId: "sampleMill", tokens: 6, actors: 6, effects: 1, doors: 2, lights: 2, sounds: 1, round: 2 }),
     make({ id: "sample-d", kind: "start", name: label("scbr.encounter.kind.start"), hoursAgo: 170, scene: label("scbr.sample.docCave"), sceneId: "sampleGone", tokens: 5, actors: 5, effects: 0, doors: 1, lights: 3, sounds: 0, round: 1 })
   ];
+}
+
+/**
+ * Made-up trash entries as the list shows them (index entries), newest first: three deleted together with a folder, an item
+ * from a character, a scene on its last day and a journal entry. Nothing is stored.
+ */
+export function sampleTrash({ now = Date.now(), text = (key) => key, label = (key) => key } = {}) {
+  const make = (slot, documentName, name, { daysAgo = 0, hoursAgo = 0, batch = null, parent = null, user = "Mira", folder = "", embedded = [], img = "" } = {}) => buildEntry({
+    id: `sample-trash-${slot}`, batchId: batch ?? `sample-trash-${slot}`, documentName,
+    data: { _id: `sampleT${slot}`, name, img, folder: folder ? "sampleFolder" : null, items: embedded.map((_id) => ({ _id })) },
+    parent, folderName: folder, userId: `sampleUser${user}`, userName: user, now: now - daysAgo * DAY_MS - hoursAgo * 3600000, slot
+  });
+  const ari = { documentName: "Actor", id: "sampleAri", name: "Ari" };
+  const monsters = label("scbr.sample.docMonsters");
+  const gm = label("scbr.sample.userGm");
+  return [
+    make(0, "Actor", text("troll"), { hoursAgo: 1, batch: "sample-batch", user: gm, folder: monsters, embedded: ["a", "b", "c"] }),
+    make(1, "Actor", "Goblin", { hoursAgo: 1, batch: "sample-batch", user: gm, folder: monsters, embedded: ["a", "b"] }),
+    make(2, "Actor", "Wolf", { hoursAgo: 1, batch: "sample-batch", user: gm, folder: monsters, embedded: ["a"] }),
+    make(3, "Item", label("scbr.sample.itemPotion"), { hoursAgo: 6, parent: ari, user: "Mira" }),
+    make(4, "JournalEntry", label("scbr.sample.docQuests"), { daysAgo: 3, user: gm, embedded: ["p1", "p2"] }),
+    make(5, "Scene", label("scbr.sample.docCave"), { daysAgo: 6, hoursAgo: 4, user: gm, embedded: ["t1", "t2", "t3", "t4"] })
+  ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 }
 
 /** What a reset would change, in the shape `summarizePlan` gives. `full` adds the notes about kept tokens and missing characters. */
@@ -184,6 +208,7 @@ function backupWindow(h, entries, { type, documentId = "", documentName = "" }) 
   const buttons = [
     { label: h.localize("scbr.action.backup", "Create Backup"), default: canBackup, disabled: !canBackup },
     { label: h.localize("scbr.encounter.action.open", "Encounter states") },
+    { label: h.localize("scbr.trash.action.open", "Trash") },
     { label: h.localize("scbr.action.cancel", "Cancel") }
   ];
   return { html, buttons, title: `${h.localize("scbr.dialog.title", "Sephral’s Content Backup & Restore")} - ${name}` };
@@ -214,6 +239,7 @@ export function sampleWindows(h) {
     windows: L("scbr.sample.groupWindows"),
     questions: L("scbr.sample.groupQuestions"),
     encounters: L("scbr.sample.groupEncounters"),
+    trash: L("scbr.sample.groupTrash"),
     chat: L("scbr.sample.groupChat")
   };
   const entries = [];
@@ -310,11 +336,26 @@ export function sampleWindows(h) {
     }
   }));
 
+  // The trash: the list with deletions (a group deleted together, an item of a character, a scene on its last day), empty, off, and the question
+  const trashEntries = () => sampleTrash(data());
+  const trash = (id, label, list, enabled = true) => add(id, groups.trash, label, () => openDialog(h, {
+    id, title: `${title} - ${L("scbr.trash.manager.title")}`, width: 1000, classes: ["scbr-dialog", "scbr-document-dialog", "scbr-trash-dialog"],
+    content: () => h.trashUi.managerContent(list(), { days: 7, enabled, now: Date.now() }),
+    buttons: () => [{ label: L("scbr.trash.manager.empty") }, { label: L("scbr.trash.manager.back"), default: true }]
+  }));
+  trash("trash", `${L("scbr.trash.manager.title")}: ${L("scbr.sample.trashList")}`, trashEntries);
+  trash("trash-empty", `${L("scbr.trash.manager.title")}: ${L("scbr.sample.trashEmpty")}`, () => []);
+  trash("trash-off", `${L("scbr.trash.manager.title")}: ${L("scbr.sample.trashOff")}`, trashEntries, false);
+  add("trash-empty-ask", groups.trash, L("scbr.sample.trashEmptyAsk"), () => openDialog(h, {
+    id: "trash-empty-ask", title: L("scbr.trash.empty.title2"), width: 420, content: () => h.trashUi.emptyContent(),
+    buttons: () => [{ label: L("scbr.trash.manager.empty"), default: true }, { label: L("scbr.action.cancel") }]
+  }));
+
   // Chat card: the self test, passed and with problems
   const selfTest = (id, label, problems) => add(id, groups.chat, label, () => openSampleChat({
     moduleId: SAMPLE_MODULE_ID, id, title: label, whisper: [game.user.id],
     content: () => {
-      const checks = 9;
+      const checks = 11;
       const summary = problems.length
         ? h.format("scbr.selfTest.problems", { problems: problems.length, checks }, "")
         : h.format("scbr.selfTest.passed", { checks, backups: backups().length }, "");
@@ -330,9 +371,11 @@ export function sampleWindows(h) {
     () => h.format("scbr.selfTest.files", { count: 2 }, ""),
     () => h.format("scbr.selfTest.encounterIndex", {}, ""),
     () => h.format("scbr.selfTest.encounterFile", {}, ""),
+    () => h.format("scbr.selfTest.trashIndex", {}, ""),
+    () => h.format("scbr.selfTest.trashFile", {}, ""),
     () => h.format("scbr.selfTest.lock", {}, "")
   ]);
   return entries;
 }
 
-export const __test__ = { sampleBackups, sampleSnapshots, sampleSummary };
+export const __test__ = { sampleBackups, sampleSnapshots, sampleSummary, sampleTrash };

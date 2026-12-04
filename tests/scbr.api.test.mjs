@@ -183,7 +183,8 @@ test("init exposes the API on the module", async () => {
   await env.hooks.trigger("init");
 
   const api = env.game.modules.get(__test__.MODULE_ID).api;
-  assert.deepEqual(Object.keys(api).sort(), ["createBackup", "deleteEncounterState", "listBackups", "listEncounterStates", "reconstruct", "restoreBackup", "restoreEncounterState", "runSelfTest", "samples", "saveDebugFile", "saveEncounterState"]);
+  assert.deepEqual(Object.keys(api).sort(), ["createBackup", "deleteEncounterState", "listBackups", "listEncounterStates", "reconstruct", "restoreBackup", "restoreEncounterState", "runSelfTest", "samples", "saveDebugFile", "saveEncounterState", "trash"]);
+  assert.deepEqual(Object.keys(api.trash).sort(), ["empty", "list", "prune", "restore", "restoreBatch"]);
 });
 
 test("API createBackup and listBackups work without a dialog", async () => {

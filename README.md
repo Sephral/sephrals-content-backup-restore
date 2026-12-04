@@ -11,6 +11,7 @@
 ## Highlights
 
 * **One click back to the start of a fight:** when a combat begins, the hit points and resources of the fighters, their effects and conditions, token positions, doors, lights and the playing music are saved. A button in the combat tracker puts the scene back for a rerun or after a mistake, with a confirmation first. Linked and unlinked tokens both work, and nothing outside the fight is touched.
+* **A trash bin for your world:** delete something by mistake and it waits for a week. Open the trash and bring it back with one click, even a whole folder at once.
 * **One right click away:** save a named backup of a scene, actor, item, journal entry, playlist, macro, roll table or card stack straight from the sidebar.
 * **Restore without regrets:** before every restore the current state is saved as a backup too. Changed your mind? Restore that one.
 * **Bring back what you deleted:** the recovery view lists deleted documents that still have a backup. They return with their original ID, so links, linked tokens and combat entries work again.

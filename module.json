@@ -31,5 +31,6 @@
       "name": "Deutsch",
       "path": "lang/de.json"
     }
-  ]
+  ],
+  "socket": true
 }

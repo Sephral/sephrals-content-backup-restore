@@ -3,6 +3,9 @@ import { registerDebugMenu, registerDebugProvider, saveDebugFile as saveSharedDe
 import { registerHubModule } from "./hub.mjs";
 import { createEncounterService } from "./encounter-service.mjs";
 import { createEncounterUi } from "./encounter-ui.mjs";
+import { createTrashService } from "./trash-service.mjs";
+import { createTrashUi } from "./trash-ui.mjs";
+import { DEFAULT_DAYS, MIN_DAYS, MAX_DAYS } from "./trash-state.mjs";
 import { DEFAULT_KEEP, MIN_KEEP, MAX_KEEP } from "./encounter-state.mjs";
 import { sampleWindows } from "./sample-windows.js";
 
@@ -19,6 +22,12 @@ const ENCOUNTER_INDEX_SETTING = "encounterIndex";
 const ENCOUNTER_AUTO_SETTING = "autoEncounterSnapshot";
 const ENCOUNTER_KEEP_SETTING = "encounterKeep";
 const ENCOUNTER_MUSIC_SETTING = "encounterMusic";
+// Trash bin: deleted documents wait for a restore, see trash-service.mjs
+const TRASH_INDEX_SETTING = "trashIndex";
+const TRASH_ENABLED_SETTING = "trashEnabled";
+const TRASH_DAYS_SETTING = "trashDays";
+const TRASH_EMBEDDED_SETTING = "trashEmbedded";
+const TRASH_NOTICE_SETTING = "trashNotice";
 // The Foundry version the module was verified against (see the self-test).
 const TESTED_VERSIONS = Object.freeze({ core: "14.371" });
 const LEGACY_FLAG = "documentBackups";
@@ -1301,7 +1310,8 @@ async function restoreBackup(document, backupId, { confirm=true } = {}) {
   const restoreData = buildRestoreData(document, backup);
   // Keep the current state one click away. If this copy cannot be saved, the restore does not run.
   const safetyBackup = safetyEnabled ? await storeBackup(document, getSafetyBackupName()) : null;
-  await document.update(restoreData, { diff: false, recursive: false });
+  // What this update removes from the document is part of the restore, not a deletion for the trash
+  await trashService.suspend(() => document.update(restoreData, { diff: false, recursive: false, scbrRestore: true }));
   countFeature(MODULE_ID, "backupRestore");
   if (safetyBackup) countFeature(MODULE_ID, "safetyBackup");
 
@@ -1951,6 +1961,10 @@ async function openBackupToolDialog({ document=null } = {}) {
           label: localize("scbr.encounter.action.open", "Encounter states")
         },
         {
+          action: "trash",
+          label: trashButtonLabel()
+        },
+        {
           action: "cancel",
           label: localize("scbr.action.cancel", "Cancel")
         }
@@ -1960,6 +1974,10 @@ async function openBackupToolDialog({ document=null } = {}) {
     const selectedDocument = getSelectedDocument(state.documentType, state.documentId);
     if (result === "encounters") {
       await encounterUi.openEncounterManager();
+      continue;
+    }
+    if (result === "trash") {
+      await trashUi.openTrashManager();
       continue;
     }
     if (result === "backup") {
@@ -1997,6 +2015,13 @@ async function openBackupToolDialog({ document=null } = {}) {
 
     return;
   }
+}
+
+// "Trash (3)": the number of deleted documents waiting
+function trashButtonLabel() {
+  const count = trashService.readIndex().length;
+  const label = localize("scbr.trash.action.open", "Trash");
+  return count ? `${label} (${count})` : label;
 }
 
 function getManagerEntries() {
@@ -2135,6 +2160,25 @@ async function checkIntegrations() {
     check(readable, "encounterFile", {}, "The newest encounter state is listed but its file could not be read.");
   }
 
+  // Trash bin: the list is readable and the newest file is there
+  let trashed = null;
+  try {
+    trashed = trashService.readIndex();
+  } catch (error) {
+    console.warn(`${MODULE_ID} | Self-test could not read the trash list`, error);
+  }
+  check(Array.isArray(trashed), "trashIndex", {}, "The list of the trash bin could not be read.");
+  if (trashed?.length) {
+    let readable = true;
+    try {
+      await trashService.load(trashed[0]);
+    } catch (error) {
+      readable = false;
+      console.warn(`${MODULE_ID} | Self-test could not read the newest trash file`, error);
+    }
+    check(readable, "trashFile", {}, "The newest trashed document is listed but its file could not be read.");
+  }
+
   let lock = true;
   try {
     await releaseBackupStoreLock(await acquireBackupStoreLock({ timeoutMs: 3000 }));
@@ -2180,6 +2224,11 @@ function describeDebugState() {
     details.encounters = encounterService.describeState();
   } catch (error) {
     details.encounters = { error: String(error?.message ?? error) };
+  }
+  try {
+    details.trash = trashService.describeState();
+  } catch (error) {
+    details.trash = { error: String(error?.message ?? error) };
   }
   try {
     const lock = game.settings.get(MODULE_ID, STORE_LOCK_SETTING);
@@ -2301,6 +2350,41 @@ const encounterUi = createEncounterUi({
   count: (key) => countFeature(MODULE_ID, key)
 }, encounterService);
 
+// The trash bin: the service catches and stores, the ui owns the list and the directory button.
+const trashService = createTrashService({
+  MODULE_ID,
+  INDEX_SETTING: TRASH_INDEX_SETTING,
+  ENABLED_SETTING: TRASH_ENABLED_SETTING,
+  DAYS_SETTING: TRASH_DAYS_SETTING,
+  EMBEDDED_SETTING: TRASH_EMBEDDED_SETTING,
+  NOTICE_SETTING: TRASH_NOTICE_SETTING,
+  localize,
+  format,
+  isAbsoluteUrl,
+  sleep,
+  getDocumentCollection,
+  getDocumentTypeLabel,
+  withLock: (fn) => withBackupStoreLock(fn),
+  upload: (file, path, root) => uploadStorageFile(file, path, root),
+  iterate: (path, options) => iterateStorageFiles(path, options),
+  ensureDirectory: (path) => ensureStorageDirectoryExists(path),
+  worldRoot: () => getWorldStorageRoot(),
+  onChange: () => trashUi.refreshDirectories(),
+  count: (key) => countFeature(MODULE_ID, key)
+});
+const trashUi = createTrashUi({
+  MODULE_ID,
+  localize,
+  format,
+  escapeHtml,
+  getTimestampString,
+  getDocumentTypeLabel,
+  buildDialogLayout,
+  waitForBackupDialog,
+  addSettingsGear,
+  ensureTranslations: ensureModuleTranslationsLoaded
+}, trashService);
+
 // What the sample windows need from this file: the content builders of the dialogs and the helpers they use.
 function sampleHelpers() {
   return {
@@ -2311,7 +2395,7 @@ function sampleHelpers() {
       await ensureModuleTranslationsLoaded();
       ensureStylesLoaded();
     },
-    encounterUi, encounterService
+    encounterUi, encounterService, trashUi
   };
 }
 
@@ -2375,6 +2459,42 @@ function createApi() {
       const deleted = await encounterService.deleteSnapshot(snapshotId);
       if (deleted) countFeature(MODULE_ID, "encounterDelete");
       return deleted;
+    },
+    // Trash bin: world documents that were deleted wait here for a restore (default 7 days)
+    trash: {
+      // The entries, newest first, with `daysLeft`. Nothing but data about them, the files stay where they are.
+      list() {
+        assertApiAccess();
+        return trashService.list();
+      },
+      // Brings one entry back with its folder and embedded documents. Throws when the entry or the parent of an embedded one is gone.
+      async restore(id) {
+        assertApiAccess();
+        countFeature(MODULE_ID, "apiCall");
+        const result = await trashService.restore(id);
+        if (result.ok) return result.document;
+        throw new Error(result.reason === "parent"
+          ? format("scbr.trash.api.parentGone", { name: result.entry?.name ?? "" }, `The parent of '${result.entry?.name}' no longer exists.`)
+          : format("scbr.trash.api.notFound", { id }, `No trash entry with the id '${id}' was found.`));
+      },
+      // Everything one deletion took with it (a folder and its contents). Returns `{ restored: Document[], failed: {id, name, reason}[] }`.
+      async restoreBatch(batchId) {
+        assertApiAccess();
+        countFeature(MODULE_ID, "apiCall");
+        const outcome = await trashService.restoreBatch(batchId);
+        return { restored: outcome.restored.map((result) => result.document), failed: outcome.failed };
+      },
+      // Removes every entry for good. Returns how many there were.
+      async empty() {
+        assertApiAccess();
+        countFeature(MODULE_ID, "apiCall");
+        return trashService.empty();
+      },
+      // Removes the entries older than the days to keep (also done at every start). Returns how many.
+      async prune() {
+        assertApiAccess();
+        return trashService.prune();
+      }
     },
     async runSelfTest(options) {
       assertApiAccess();
@@ -2493,6 +2613,50 @@ Hooks.once("init", () => {
     default: true
   });
 
+  game.settings.register(MODULE_ID, TRASH_INDEX_SETTING, {
+    scope: "world",
+    config: false,
+    type: Object,
+    default: { version: 1, entries: [] }
+  });
+
+  game.settings.register(MODULE_ID, TRASH_ENABLED_SETTING, {
+    scope: "world",
+    config: true,
+    type: Boolean,
+    name: localize("scbr.settings.trashEnabled.label", "Trash bin"),
+    hint: localize("scbr.settings.trashEnabled.hint", "Deleted actors, items, scenes, journals, roll tables, macros, playlists and card decks wait in a trash for a few days and come back with one click. The data is saved as files in the world folder. Turn it off and nothing new is saved."),
+    default: true
+  });
+
+  game.settings.register(MODULE_ID, TRASH_DAYS_SETTING, {
+    scope: "world",
+    config: true,
+    type: Number,
+    range: { min: MIN_DAYS, max: MAX_DAYS, step: 1 },
+    name: localize("scbr.settings.trashDays.label", "Days in the trash"),
+    hint: localize("scbr.settings.trashDays.hint", "How long a deleted document stays in the trash. After that it is removed for good."),
+    default: DEFAULT_DAYS
+  });
+
+  game.settings.register(MODULE_ID, TRASH_EMBEDDED_SETTING, {
+    scope: "world",
+    config: true,
+    type: Boolean,
+    name: localize("scbr.settings.trashEmbedded.label", "Also catch items on characters and journal pages"),
+    hint: localize("scbr.settings.trashEmbedded.hint", "An item taken off a character or a page taken out of a journal entry goes to the trash too. A player who deletes an item from their own character is covered while a GM is online."),
+    default: true
+  });
+
+  game.settings.register(MODULE_ID, TRASH_NOTICE_SETTING, {
+    scope: "world",
+    config: true,
+    type: Boolean,
+    name: localize("scbr.settings.trashNotice.label", "Notice after deleting"),
+    hint: localize("scbr.settings.trashNotice.hint", "Shows a short message to the GM that a deleted document is in the trash. One message for everything deleted together."),
+    default: true
+  });
+
   game.settings.register(MODULE_ID, ACKNOWLEDGED_VERSIONS_SETTING, {
     scope: "client",
     config: false,
@@ -2529,13 +2693,15 @@ Hooks.once("init", () => {
     label: () => localize("scbr.debug.Entry", "Save Debug File (Sephral’s Modules)"),
     notice: (file) => format("scbr.debug.Saved", { file }, `Debug file ${file} saved.`),
     recent: describeDebugState,
-    omitSettings: [STORE_SETTING, ENCOUNTER_INDEX_SETTING]
+    omitSettings: [STORE_SETTING, ENCOUNTER_INDEX_SETTING, TRASH_INDEX_SETTING]
   });
 
   registerUsage(MODULE_ID, {
     features: ["backupCreate", "backupRestore", "safetyBackup", "documentReconstruct", "backupDelete", "apiCall",
-      "encounterAutoSave", "encounterSave", "encounterRestore", "encounterSafety", "encounterDelete"],
-    settings: [UI_THEME_SETTING, UI_LANGUAGE_SETTING, SAFETY_BACKUP_SETTING, ENCOUNTER_AUTO_SETTING, ENCOUNTER_KEEP_SETTING, ENCOUNTER_MUSIC_SETTING]
+      "encounterAutoSave", "encounterSave", "encounterRestore", "encounterSafety", "encounterDelete",
+      "trashStore", "trashRestore", "trashRestoreBatch", "trashEmpty"],
+    settings: [UI_THEME_SETTING, UI_LANGUAGE_SETTING, SAFETY_BACKUP_SETTING, ENCOUNTER_AUTO_SETTING, ENCOUNTER_KEEP_SETTING, ENCOUNTER_MUSIC_SETTING,
+      TRASH_ENABLED_SETTING, TRASH_DAYS_SETTING, TRASH_EMBEDDED_SETTING, TRASH_NOTICE_SETTING]
   });
 
   const module = game.modules.get(MODULE_ID);
@@ -2551,6 +2717,17 @@ Hooks.once("ready", async () => {
     } catch (error) {
       // The migration runs again at the next start; the error hook keeps it visible without an unhandled rejection.
       Hooks.onError(`${MODULE_ID}.migrateLegacyBackups`, error, { log: "error" });
+    }
+  }
+  if (game.user) {
+    // GMs listen for what players delete; the active GM clears what has run out
+    trashService.listen();
+    if (game.users?.activeGM?.id === game.user.id) {
+      try {
+        await trashService.prune();
+      } catch (error) {
+        Hooks.onError(`${MODULE_ID}.trashPrune`, error, { log: "error" });
+      }
     }
   }
   noticeNewVersions();
@@ -2570,6 +2747,20 @@ for (const config of SUPPORTED_DOCUMENTS) {
   Hooks.on(`get${config.documentName}ContextOptions`, (_application, contextOptions) => {
     contextOptions.push(createContextOption(config.documentName));
   });
+}
+
+// Deleted documents go to the trash (the client that deleted acts). Items and journal pages also fire for world documents only.
+for (const documentName of ["Actor", "Item", "Scene", "JournalEntry", "JournalEntryPage", "RollTable", "Macro", "Playlist", "Cards"]) {
+  Hooks.on(`delete${documentName}`, (document, options, userId) => {
+    try {
+      trashService.onDelete(document, options, userId);
+    } catch (error) {
+      Hooks.onError(`${MODULE_ID}.trashCatch`, error, { log: "error" });
+    }
+  });
+}
+for (const documentName of trashUi.DIRECTORIES) {
+  Hooks.on(`render${documentName}Directory`, (app, html) => trashUi.injectDirectoryButton(app, html));
 }
 
 export const __test__ = {
@@ -2732,6 +2923,13 @@ export const __test__ = {
   createApi,
   encounterService,
   encounterUi,
+  trashService,
+  trashUi,
+  TRASH_INDEX_SETTING,
+  TRASH_ENABLED_SETTING,
+  TRASH_DAYS_SETTING,
+  TRASH_EMBEDDED_SETTING,
+  TRASH_NOTICE_SETTING,
   ENCOUNTER_INDEX_SETTING,
   ENCOUNTER_AUTO_SETTING,
   ENCOUNTER_KEEP_SETTING,

@@ -49,6 +49,37 @@ Where the states are kept: as one file per state in the world folder `scbr/encou
 
 What it does not cover: changes to the scene itself (walls other than doors, drawings, tiles, fog), items an actor got since and chat messages. Effects that a system keeps in sync with hit points, like the bloodied condition in dnd5e, follow the restored hit points.
 
+## Trash bin
+
+When a world document is deleted, its full data goes into a trash. It stays for 7 days and comes back with one click. Nobody has to do anything first, no backup is needed.
+
+What it catches:
+
+* actors, items, scenes, journal entries, roll tables, macros, playlists and card decks, with everything inside (the items of an actor, the tokens and walls of a scene, the pages of a journal entry)
+* as an option (*Also catch items on characters and journal pages*, on by default) an item taken off a character and a page taken out of a journal entry
+* a player who deletes an item from their own character: the deletion goes over the module socket to the GM who is active, who stores it. Without a GM online it is not saved
+
+What it does not catch: tokens and other scene objects, compendium documents, chat messages, combats, and what SCBR itself removes while it restores a backup or an encounter state.
+
+Deleted together is restored together. Deleting a folder with its contents, or selecting several documents and deleting them, is one batch. The list shows it as one group with a *Restore all* button, and the notice after the deletion is one message for the whole batch.
+
+Where to find it:
+
+* The backup window has the button *Trash* with the number of entries.
+* Every document directory in the sidebar has a small trash button next to *Create* (GM only).
+* After a deletion the GM sees a short notice, for example that the actor is in the trash for 7 days. The setting *Notice after deleting* turns it off.
+
+The list shows for each entry the type, the name, who deleted it and when, how many days are left and a *Restore* button. *Empty trash* asks first and removes everything for good.
+
+What a restore does:
+
+* The document is created again with its old ID when that ID is free, otherwise with a new one.
+* It goes back into its old folder. If the folder is gone, it lands at the top level and a notice says so.
+* An item or journal page goes back into its actor or journal entry. If that parent is gone, the entry stays in the trash and a notice says why.
+* The entry leaves the trash after the restore.
+
+Where it is kept: every entry is a file in the world folder `scbr/trash` (on The Forge in the Assets Library folder of the module), the setting only holds a short list with names, who and when. An expired entry is removed from the list and its file is emptied, because Foundry cannot delete files from the browser. The file is used again for the next deletion, so the folder does not grow. The trash keeps at most 200 entries, the oldest go first. A document larger than 5 MB is not saved, and a notice says so. The active GM removes expired entries each time the world starts.
+
 ## Settings
 
 * *Open SCBR* opens the backup window.
@@ -58,7 +89,11 @@ What it does not cover: changes to the scene itself (walls other than doors, dra
 * *Save the state when a combat starts* saves the encounter state when the GM starts a combat. World setting, on by default.
 * *Encounter states to keep* limits how many states are kept. World setting, 5 by default.
 * *Include the playing music* saves and restores the sounds that play. World setting, on by default.
-* *Run self test* checks the storage folder, the list of backups and their files. Run it after every Foundry update. When a newer Foundry than the tested one is installed, the GM gets a notice once.
+* *Trash bin* catches deleted documents, see [Trash bin](#trash-bin). World setting, on by default. Off means nothing new is saved, what is already in the trash can still be restored.
+* *Days in the trash* is how long an entry stays, 1 to 30. World setting, 7 by default.
+* *Also catch items on characters and journal pages* adds the embedded documents. World setting, on by default.
+* *Notice after deleting* shows the GM a message when a deleted document goes to the trash. World setting, on by default.
+* *Run self test* checks the storage folder, the list of backups and their files, the encounter states and the trash. Run it after every Foundry update. When a newer Foundry than the tested one is installed, the GM gets a notice once.
 * *Save debug file* saves a file for bug reports, see [Debug file](#debug-file).
 
 The gear in the title bar of the backup window opens these settings.
@@ -88,7 +123,7 @@ The first button in the module settings, *Sephral’s Modules* (GMs only), opens
 
 ## Where backups are kept
 
-Backups are saved as files in your world folder, in the subfolder `scbr`. Encounter states are in `scbr/encounters`. They travel with the world, so a copy of the world folder includes them.
+Backups are saved as files in your world folder, in the subfolder `scbr`. Encounter states are in `scbr/encounters` and the trash is in `scbr/trash`. They travel with the world, so a copy of the world folder includes them.
 
 On [The Forge](https://forge-vtt.com/) the world folder is not writable, so backups go to your Assets Library, in the folder `sephrals-content-backup-restore`. Backups from earlier versions move there automatically. Deleting a backup removes it from the list, to free the space completely delete that folder in the Assets Library.
 
@@ -104,9 +139,14 @@ GMs can create and restore backups from macros through `game.modules.get("sephra
 * `listEncounterStates()` returns the saved encounter states, newest first.
 * `restoreEncounterState(snapshotId, { confirm, removeAddedTokens })` resets the scene to a state. Without an id it uses the newest state of the viewed combat. It returns `{ done, summary, remaining }`.
 * `deleteEncounterState(snapshotId)` removes a state from the list.
+* `trash.list()` returns the entries of the trash, newest first, each with `daysLeft`, `deletedByName`, `documentName`, `name`, `batchId` and for an embedded one `parentName` and `parentId`.
+* `trash.restore(id)` brings one entry back and returns the document. It throws when the entry does not exist or the actor or journal entry of an embedded document is gone.
+* `trash.restoreBatch(batchId)` brings back everything one deletion took with it and returns `{ restored, failed }`.
+* `trash.empty()` removes every entry for good and returns how many there were.
+* `trash.prune()` removes the entries that are older than the days to keep (this also happens at every start) and returns how many.
 * `runSelfTest()` runs the self test and returns the problems it found.
 * `saveDebugFile()` saves the debug file, see [Debug file](#debug-file).
-* `samples()` lists sample windows with made-up backups and encounter states (the backup window in its states, every question, the combat tracker buttons, the self test cards). They show every text in its place, nothing is saved and no button does anything.
+* `samples()` lists sample windows with made-up backups and encounter states (the backup window in its states, every question, the combat tracker buttons, the trash window, the self test cards). They show every text in its place, nothing is saved and no button does anything.
 
 Example: back up all scenes before a session.
 
