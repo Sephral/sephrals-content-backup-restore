@@ -1,6 +1,7 @@
 import { registerUsage, countFeature, markUsed } from "./usage.mjs";
 import { registerDebugMenu, registerDebugProvider, saveDebugFile as saveSharedDebugFile } from "./debug-file.mjs";
 import { registerHubModule } from "./hub.mjs";
+import { registerTips, tipUsed, renderTip } from "./tips.mjs";
 import { createEncounterService } from "./encounter-service.mjs";
 import { createEncounterUi } from "./encounter-ui.mjs";
 import { createTrashService } from "./trash-service.mjs";
@@ -1249,6 +1250,7 @@ async function createBackup(document) {
 
   const storedBackup = await storeBackup(document, name);
   countFeature(MODULE_ID, "backupCreate");
+  tipUsed(MODULE_ID, "backupCreate");
   ui.notifications.info(format("scbr.notification.backupCreated", {
     backupName: formatBackupLabel(storedBackup),
     documentName: getDocumentDisplayName(document)
@@ -1313,7 +1315,10 @@ async function restoreBackup(document, backupId, { confirm=true } = {}) {
   // What this update removes from the document is part of the restore, not a deletion for the trash
   await trashService.suspend(() => document.update(restoreData, { diff: false, recursive: false, scbrRestore: true }));
   countFeature(MODULE_ID, "backupRestore");
-  if (safetyBackup) countFeature(MODULE_ID, "safetyBackup");
+  if (safetyBackup) {
+    countFeature(MODULE_ID, "safetyBackup");
+    tipUsed(MODULE_ID, "safetyBackup");
+  }
 
   if (getDocumentType(document) === "Scene" && canvas?.scene?.id === document.id) {
     await canvas.draw();
@@ -1934,6 +1939,7 @@ async function openBackupToolDialog({ document=null } = {}) {
       height: 820,
       onRender: (dialog) => {
         addSettingsGear(dialog);
+        renderTip(dialog.element.querySelector(".window-content"), MODULE_ID, { app: dialog });
         const typeSelect = dialog.element.querySelector(".scbr-type-select");
         const documentSelect = dialog.element.querySelector(".scbr-document-select");
 
@@ -2031,6 +2037,15 @@ function getManagerEntries() {
 async function promptForRecoveryType() {
   return getAllBackups()[0]?.documentType ?? SUPPORTED_DOCUMENTS[0]?.documentName ?? "Scene";
 }
+
+// The "Did you know?" tips of the backup window (all GM only: players have no backup window)
+const SCBR_TIPS = [
+  { key: "trashRestore", text: "scbr.Tips.trash", player: false, highlight: "button[data-action='trash']" },
+  { key: "encounterRestore", text: "scbr.Tips.encounters", player: false, highlight: "button[data-action='encounters']" },
+  { key: "backupCreate", text: "scbr.Tips.context", player: false },
+  { key: "safetyBackup", text: "scbr.Tips.safety", player: false, available: () => isSafetyBackupEnabled() },
+  { key: "trashRestoreBatch", text: "scbr.Tips.trashBatch", player: false }
+];
 
 class BackupToolMenu extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
@@ -2314,6 +2329,12 @@ function addSettingsGear(dialog) {
   else header.append(gear);
 }
 
+// Counts a feature of the services and tells the tips that it has been used
+function countAndTip(key) {
+  countFeature(MODULE_ID, key);
+  tipUsed(MODULE_ID, key);
+}
+
 // Snapshots of a fight: the service reads and applies, the ui owns the buttons and the list. Both reuse the storage,
 // the lock and the dialog helpers above.
 const encounterService = createEncounterService({
@@ -2335,7 +2356,7 @@ const encounterService = createEncounterService({
   iterate: (path, options) => iterateStorageFiles(path, options),
   ensureDirectory: (path) => ensureStorageDirectoryExists(path),
   worldRoot: () => getWorldStorageRoot(),
-  count: (key) => countFeature(MODULE_ID, key)
+  count: countAndTip
 });
 const encounterUi = createEncounterUi({
   MODULE_ID,
@@ -2347,7 +2368,7 @@ const encounterUi = createEncounterUi({
   waitForBackupDialog,
   addSettingsGear,
   ensureTranslations: ensureModuleTranslationsLoaded,
-  count: (key) => countFeature(MODULE_ID, key)
+  count: countAndTip
 }, encounterService);
 
 // The trash bin: the service catches and stores, the ui owns the list and the directory button.
@@ -2370,7 +2391,7 @@ const trashService = createTrashService({
   ensureDirectory: (path) => ensureStorageDirectoryExists(path),
   worldRoot: () => getWorldStorageRoot(),
   onChange: () => trashUi.refreshDirectories(),
-  count: (key) => countFeature(MODULE_ID, key)
+  count: countAndTip
 });
 const trashUi = createTrashUi({
   MODULE_ID,
@@ -2378,6 +2399,7 @@ const trashUi = createTrashUi({
   format,
   escapeHtml,
   getTimestampString,
+  getLocale: () => getLocaleForModule(),
   getDocumentTypeLabel,
   buildDialogLayout,
   waitForBackupDialog,
@@ -2514,6 +2536,7 @@ Hooks.once("init", () => {
   console.log(`${MODULE_ID} | Initializing`);
 
   registerHubModule({ moduleId: MODULE_ID, tested: TESTED_VERSIONS });
+  registerTips(MODULE_ID, SCBR_TIPS);
 
   for (const legacyModuleId of LEGACY_MODULE_IDS) {
     game.settings.register(legacyModuleId, STORE_SETTING, {
@@ -2765,6 +2788,7 @@ for (const documentName of trashUi.DIRECTORIES) {
 
 export const __test__ = {
   MODULE_ID,
+  SCBR_TIPS,
   LEGACY_MODULE_IDS,
   STORE_SETTING,
   STORE_LOCK_SETTING,

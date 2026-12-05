@@ -192,7 +192,7 @@
   "scbr.trash.days.one": "1 day",
   "scbr.trash.days.other": "{days} days",
   "scbr.trash.row.by": "deleted by {user}",
-  "scbr.trash.row.from": "from {type} {name}",
+  "scbr.trash.row.from": "belonged to {name}",
   "scbr.trash.row.folder": "was in folder {folder}",
   "scbr.trash.row.embedded": "contents: {count}",
   "scbr.trash.row.lastDay": "Last day",
@@ -245,5 +245,11 @@
   "scbr.sample.itemRing": "Silver ring",
   "scbr.sample.docQuests": "Quest handouts",
   "scbr.sample.docMonsters": "Monsters",
-  "scbr.sample.userGm": "Gamemaster"
+  "scbr.sample.userGm": "Gamemaster",
+  "scbr.Tips.trash": "Deleted something by accident? Scenes, actors and journals wait a few days in the trash and come back with one click.",
+  "scbr.Tips.encounters": "At every combat start the module remembers the scene. Under \"Encounter states\" you set it back with one click.",
+  "scbr.Tips.context": "Right click a scene, actor or journal in the sidebar to open the backups of exactly that document.",
+  "scbr.Tips.safety": "Before every restore the module saves the current state, so you can undo the restore with one click.",
+  "scbr.Tips.trashBatch": "Documents deleted together come back together: use \"Restore all\" in the trash.",
+  "scbr.Sample.tips": "Tips (Did you know?)"
 }

@@ -5,6 +5,7 @@
 import { buildMeta } from "./encounter-state.mjs";
 import { buildEntry, DAY_MS } from "./trash-state.mjs";
 import { openSampleChat, openSampleHtml, sampleText } from "./samples.mjs";
+import { tipListHtml } from "./tips.mjs";
 
 export const SAMPLE_MODULE_ID = "sephrals-content-backup-restore";
 const HOUR = 60 * 60 * 1000;
@@ -259,6 +260,10 @@ export function sampleWindows(h) {
   listWindow("list-deleted", `${title}: ${L("scbr.sample.listDeleted")}`, { type: "Actor", documentId: "sampleTroll" });
   listWindow("list-none", `${title}: ${L("scbr.sample.listNone")}`, { type: "Scene", documentId: "sampleHall", documentName: L("scbr.sample.docHall") });
   listWindow("list-empty", `${title}: ${L("scbr.sample.listEmpty")}`, { type: "Scene" }, () => []);
+
+  add("tips", groups.windows, `${title}: ${L("scbr.Sample.tips")}`, (label) => openSampleHtml({
+    moduleId: SAMPLE_MODULE_ID, id: "tips", title: label, width: 560, body: tipListHtml(SAMPLE_MODULE_ID)
+  }));
 
   // The questions
   const mill = () => ({ id: "sampleMill", name: sampleText("place"), documentName: "Scene" });

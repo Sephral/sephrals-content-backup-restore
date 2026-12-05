@@ -192,7 +192,7 @@
   "scbr.trash.days.one": "1 Tag",
   "scbr.trash.days.other": "{days} Tage",
   "scbr.trash.row.by": "gelöscht von {user}",
-  "scbr.trash.row.from": "von {type} {name}",
+  "scbr.trash.row.from": "gehörte zu {name}",
   "scbr.trash.row.folder": "war im Ordner {folder}",
   "scbr.trash.row.embedded": "Inhalt: {count}",
   "scbr.trash.row.lastDay": "Letzter Tag",
@@ -245,5 +245,11 @@
   "scbr.sample.itemRing": "Silberring",
   "scbr.sample.docQuests": "Quest-Handouts",
   "scbr.sample.docMonsters": "Monster",
-  "scbr.sample.userGm": "Spielleiter"
+  "scbr.sample.userGm": "Spielleiter",
+  "scbr.Tips.trash": "Aus Versehen gelöscht? Szenen, Akteure und Journale liegen ein paar Tage im Papierkorb und kommen mit einem Klick zurück.",
+  "scbr.Tips.encounters": "Bei jedem Kampfstart merkt sich das Modul die Szene. Unter „Kampfzustände“ setzt du sie mit einem Klick zurück.",
+  "scbr.Tips.context": "Rechtsklick auf eine Szene, einen Akteur oder ein Journal in der Seitenleiste öffnet die Backups genau dieses Dokuments.",
+  "scbr.Tips.safety": "Vor jedem Wiederherstellen speichert das Modul den aktuellen Stand. So machst du es mit einem Klick wieder rückgängig.",
+  "scbr.Tips.trashBatch": "Was zusammen gelöscht wurde, kommt auch zusammen zurück: im Papierkorb auf „Alle wiederherstellen“ klicken.",
+  "scbr.Sample.tips": "Tipps (Wusstest du?)"
 }

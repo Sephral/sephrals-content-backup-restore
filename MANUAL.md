@@ -93,6 +93,7 @@ Where it is kept: every entry is a file in the world folder `scbr/trash` (on The
 * *Days in the trash* is how long an entry stays, 1 to 30. World setting, 7 by default.
 * *Also catch items on characters and journal pages* adds the embedded documents. World setting, on by default.
 * *Notice after deleting* shows the GM a message when a deleted document goes to the trash. World setting, on by default.
+* *Show tips (Did you know?)* shows a short tip at the top of the backup window about a feature this browser has not used yet in this world, for example the trash or the encounter states. *Show me* points at the button, the arrow shows the next tip, the cross hides a tip for good, *No tips* switches the line off. Personal setting, on by default. Nothing is sent anywhere.
 * *Run self test* checks the storage folder, the list of backups and their files, the encounter states and the trash. Run it after every Foundry update. When a newer Foundry than the tested one is installed, the GM gets a notice once.
 * *Save debug file* saves a file for bug reports, see [Debug file](#debug-file).
 

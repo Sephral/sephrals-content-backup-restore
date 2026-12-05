@@ -28,7 +28,7 @@ export function createTrashUi(ctx, service) {
   function describeEntry(entry) {
     const bits = [];
     if (entry.deletedByName) bits.push(ctx.format("scbr.trash.row.by", { user: entry.deletedByName }, `deleted by ${entry.deletedByName}`));
-    if (entry.parentName) bits.push(ctx.format("scbr.trash.row.from", { type: ctx.getDocumentTypeLabel(entry.parentName), name: entry.parentLabel }, `from ${entry.parentLabel}`));
+    if (entry.parentName) bits.push(ctx.format("scbr.trash.row.from", { type: ctx.getDocumentTypeLabel(entry.parentName), name: entry.parentLabel }, `belonged to ${entry.parentLabel}`));
     else if (entry.folderName) bits.push(ctx.format("scbr.trash.row.folder", { folder: entry.folderName }, `in folder ${entry.folderName}`));
     if (entry.embedded) bits.push(ctx.format("scbr.trash.row.embedded", { count: entry.embedded }, `${entry.embedded} embedded`));
     return bits.join(", ");
@@ -46,6 +46,17 @@ export function createTrashUi(ctx, service) {
     return `<button type="button" class="scbr-inline-action is-primary has-label${extra}" data-backup-action="${action}" data-backup-id="${ctx.escapeHtml(id)}" aria-label="${text}" title="${text}"><i class="fas fa-trash-can-arrow-up"></i><span>${text}</span></button>`;
   }
 
+  /** When it was deleted, without seconds: "05.12.2026, 08:50". */
+  function deletedTime(value) {
+    const date = new Date(value);
+    if (!value || Number.isNaN(date.getTime())) return "";
+    try {
+      return date.toLocaleString(ctx.getLocale?.() ?? game.i18n?.lang, { dateStyle: "medium", timeStyle: "short" });
+    } catch {
+      return ctx.getTimestampString(value) ?? "";
+    }
+  }
+
   function rowHtml(entry, days, now) {
     const icon = TYPE_ICONS[entry.documentName] ?? "fa-file";
     const typeLabel = ctx.getDocumentTypeLabel(entry.documentName);
@@ -57,8 +68,8 @@ export function createTrashUi(ctx, service) {
           <i class="fa-solid ${icon} scbr-trash-icon" aria-hidden="true"></i>
           <span class="scbr-backup-title">${ctx.escapeHtml(name)}</span>
           <span class="scbr-pill is-type">${ctx.escapeHtml(typeLabel)}</span>
-          <span class="scbr-backup-doc">${ctx.escapeHtml(describeEntry(entry))}</span>
-          <span class="scbr-backup-time">${ctx.escapeHtml(ctx.getTimestampString(entry.deletedAt) ?? "")}</span>
+          <span class="scbr-backup-doc" title="${ctx.escapeHtml(describeEntry(entry))}">${ctx.escapeHtml(describeEntry(entry))}</span>
+          <span class="scbr-backup-time">${ctx.escapeHtml(deletedTime(entry.deletedAt))}</span>
           <span class="scbr-pill ${urgent ? "is-missing" : "is-available"}">${ctx.escapeHtml(leftLabel(entry, days, now))}</span>
         </div>
       </div>
