@@ -4,7 +4,8 @@
 import {
   TRASH_VERSION, TRASH_FOLDER, MAX_BYTES, MAX_RELAY_BYTES, MAX_ENTRIES, TOP_TYPES, EMBEDDED_TYPES, clampDays, clone,
   payloadSize, pickSlots, normalizeIndex, daysLeft, splitExpired, capEntries, classifyDeletion, buildEntry, groupBatches,
-  createBatcher, planRestore, describeSizeMb, slotPath
+  createBatcher, planRestore, describeSizeMb, slotPath, INDEX_VERSION, DETAILS_PATH, TEXT_FIELDS, splitEntry, mergeEntry,
+  neutralEntry, needsMigration
 } from "./trash-state.mjs";
 
 const FLUSH_DELAY_MS = 150;
@@ -26,7 +27,14 @@ export function createTrashService(ctx) {
   const embeddedEnabled = () => setting(EMBEDDED_SETTING, true) !== false;
   const noticeEnabled = () => setting(NOTICE_SETTING, true) !== false;
   const keepDays = () => clampDays(setting(DAYS_SETTING, 7));
-  const readIndex = () => normalizeIndex(setting(INDEX_SETTING, null));
+  const rawIndex = () => setting(INDEX_SETTING, null);
+  const rawEntries = () => normalizeIndex(rawIndex());
+  // The world setting reaches every browser, so it holds no names. The text of the entries (name, picture, folder, parent,
+  // user) is in `trash/details.json` in the world folder and in this cache of the GM's client; players get neither.
+  const details = new Map();
+  let detailsLoaded = null;
+  /** The entries for the GM window with their text. Other users get the neutral entries only. */
+  const readIndex = () => rawEntries().map((entry) => (game.user?.isGM ? mergeEntry(entry, details.get(entry.id)) : neutralEntry(entry)));
   const batcher = createBatcher({ idFactory: () => foundry.utils.randomID() });
   const isActiveGm = () => !!game.user?.isGM && game.users.activeGM?.id === game.user.id;
 
@@ -95,7 +103,9 @@ export function createTrashService(ctx) {
     }
     if (game.user.isGM) return enqueue(item);
     // A player's deletion goes to the active GM, who stores it. Without a GM online it is not saved.
-    game.socket.emit(`module.${MODULE_ID}`, { type: SOCKET_TYPE, item });
+    // Only the GMs get it: the item data holds names and the other players must not read them
+    const recipients = game.users.filter((user) => user.isGM && user.active).map((user) => user.id);
+    if (recipients.length) game.socket.emit(`module.${MODULE_ID}`, { type: SOCKET_TYPE, item }, { recipients });
     return null;
   }
 
@@ -165,10 +175,81 @@ export function createTrashService(ctx) {
     }
   }
 
+  /** Takes the text of an entry into the cache (and keeps what is already there). */
+  function absorb(entry) {
+    const { detail } = splitEntry(entry);
+    if (Object.keys(detail).length) details.set(entry.id, { ...detail, ...(details.get(entry.id) ?? {}) });
+  }
+
+  async function readDetailsFile() {
+    try {
+      for await (const { data } of ctx.iterate(DETAILS_PATH, { roots: [ctx.worldRoot()], urls: [rawIndex()?.detailsUrl].filter(Boolean) })) {
+        if (data?.details && typeof data.details === "object") return data.details;
+      }
+    } catch (error) {
+      console.warn(`${MODULE_ID} | Could not read the trash details`, error);
+    }
+    return null;
+  }
+
+  /** GM only: loads the text of the entries (file first, then the payload files for entries that have none). */
+  async function loadDetails() {
+    if (!game.user?.isGM) return;
+    const stored = await readDetailsFile();
+    details.clear();
+    for (const [id, detail] of Object.entries(stored ?? {})) details.set(id, detail);
+    for (const entry of rawEntries()) {
+      absorb(entry);
+      if (details.has(entry.id)) continue;
+      try {
+        const file = await load(entry);
+        details.set(entry.id, {
+          name: String(file.data?.name ?? ""), img: typeof file.data?.img === "string" ? file.data.img : "",
+          parentLabel: game.actors?.get(entry.parentId)?.name ?? game.journal?.get(entry.parentId)?.name ?? "",
+          folderName: folderNameOf(file.data)
+        });
+      } catch (_error) { /* an entry whose file is gone shows without a name */ }
+    }
+  }
+
+  /** Resolves when the GM's cache is loaded (the window waits for it). */
+  function ensureDetails() {
+    if (!game.user?.isGM) return Promise.resolve();
+    detailsLoaded ??= loadDetails().catch((error) => { detailsLoaded = null; throw error; });
+    return detailsLoaded;
+  }
+
+  /**
+   * Writes the index: the text of the entries to the details file first, then the neutral entries to the world setting.
+   * Every write moves legacy text out of the setting, so an old index is migrated by the next change as well.
+   */
+  async function commit(entries) {
+    for (const entry of entries) absorb(entry);
+    const ids = new Set(entries.map((entry) => entry.id));
+    for (const id of [...details.keys()]) if (!ids.has(id)) details.delete(id);
+    const out = { version: INDEX_VERSION, entries: entries.map(neutralEntry) };
+    const response = await writeFile({ version: INDEX_VERSION, details: Object.fromEntries(details) }, DETAILS_PATH);
+    if (ctx.isAbsoluteUrl(response.path)) out.detailsUrl = response.path;
+    await game.settings.set(MODULE_ID, INDEX_SETTING, out);
+  }
+
+  /** The active GM moves the text of an index written before version 2 into the details file. Returns the number of entries. */
+  async function migrate() {
+    if (!isActiveGm() || !needsMigration(rawIndex())) return 0;
+    return ctx.withLock(async () => {
+      await ensureDetails();
+      const entries = rawEntries();
+      await ctx.ensureDirectory(TRASH_FOLDER);
+      await commit(entries);
+      return entries.length;
+    });
+  }
+
   async function storeMany(items) {
     const stored = await ctx.withLock(async () => {
       await ctx.ensureDirectory(TRASH_FOLDER);
-      let index = readIndex();
+      await ensureDetails();
+      let index = rawEntries();
       const slots = pickSlots(index, items.length);
       const made = [];
       for (const [position, item] of items.entries()) {
@@ -181,11 +262,12 @@ export function createTrashService(ctx) {
         const response = await writeFile(file, entry.path);
         if (ctx.isAbsoluteUrl(response.path)) entry.url = response.path;
         made.push(entry);
-        index = [entry, ...index];
+        index = [neutralEntry(entry), ...index];
       }
       const { kept, dropped } = capEntries(index, MAX_ENTRIES);
       // A dropped entry's slot is reused by the next one, so its file is emptied only when nothing took it over
-      await game.settings.set(MODULE_ID, INDEX_SETTING, { version: TRASH_VERSION, entries: kept });
+      for (const entry of made) absorb(entry);
+      await commit(kept);
       for (const old of dropped) if (!kept.some((entry) => entry.slot === old.slot)) await emptyFile(old);
       return made.filter((entry) => kept.some((other) => other.id === entry.id));
     });
@@ -237,10 +319,11 @@ export function createTrashService(ctx) {
   async function removeEntries(ids) {
     const set = new Set(ids);
     return ctx.withLock(async () => {
-      const index = readIndex();
-      const gone = index.filter((entry) => set.has(entry.id));
+      await ensureDetails();
+      const index = rawEntries();
+      const gone = index.filter((entry) => set.has(entry.id)).map((entry) => mergeEntry(entry, details.get(entry.id)));
       if (!gone.length) return [];
-      await game.settings.set(MODULE_ID, INDEX_SETTING, { version: TRASH_VERSION, entries: index.filter((entry) => !set.has(entry.id)) });
+      await commit(index.filter((entry) => !set.has(entry.id)));
       for (const entry of gone) await emptyFile(entry);
       return gone;
     }).then((gone) => {
@@ -354,10 +437,16 @@ export function createTrashService(ctx) {
   function listen() {
     if (!game.user?.isGM) return;
     game.socket?.on(`module.${MODULE_ID}`, onSocket);
+    // Another GM changed the trash: read its text again
+    Hooks.on("updateSetting", (changed, _data, _options, userId) => {
+      if (changed?.key !== `${MODULE_ID}.${INDEX_SETTING}` || userId === game.user.id) return;
+      detailsLoaded = null;
+      ensureDetails().then(() => ctx.onChange?.(), () => {});
+    });
   }
 
   return {
-    onDelete, onSocket, listen, enqueue, settled, suspend, prune, empty, list, restore, restoreBatch, load, describeState,
+    onDelete, onSocket, listen, migrate, ensureDetails, enqueue, settled, suspend, prune, empty, list, restore, restoreBatch, load, describeState,
     isEnabled, keepDays, daysText, embeddedEnabled, noticeEnabled, readIndex, groupBatches, announce, slotPath,
     TOP_TYPES
   };

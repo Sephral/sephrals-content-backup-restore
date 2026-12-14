@@ -2640,7 +2640,7 @@ Hooks.once("init", () => {
     scope: "world",
     config: false,
     type: Object,
-    default: { version: 1, entries: [] }
+    default: { version: 2, entries: [] }
   });
 
   game.settings.register(MODULE_ID, TRASH_ENABLED_SETTING, {
@@ -2745,8 +2745,16 @@ Hooks.once("ready", async () => {
   if (game.user) {
     // GMs listen for what players delete; the active GM clears what has run out
     trashService.listen();
+    if (game.user.isGM) {
+      try {
+        await trashService.ensureDetails();
+      } catch (error) {
+        Hooks.onError(`${MODULE_ID}.trashDetails`, error, { log: "error" });
+      }
+    }
     if (game.users?.activeGM?.id === game.user.id) {
       try {
+        await trashService.migrate();
         await trashService.prune();
       } catch (error) {
         Hooks.onError(`${MODULE_ID}.trashPrune`, error, { log: "error" });

@@ -168,6 +168,7 @@ export function createTrashUi(ctx, service) {
   /** The list of deleted documents in a window of the backup tool. Returns when the GM goes back. */
   async function openTrashManager() {
     await ctx.ensureTranslations();
+    await service.ensureDetails();
     while (true) {
       const entries = service.readIndex();
       const result = await ctx.waitForBackupDialog({

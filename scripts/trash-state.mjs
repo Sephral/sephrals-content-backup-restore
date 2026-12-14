@@ -3,6 +3,11 @@
 // The Foundry side (hooks, storage, restore) lives in trash-service.mjs.
 
 export const TRASH_VERSION = 1;
+/** The index setting reaches every user, so since version 2 it holds no text of a deleted document (see splitEntry). */
+export const INDEX_VERSION = 2;
+export const DETAILS_PATH = "trash/details.json";
+/** What identifies a deleted document. It lives in the GM side details file, never in the world setting. */
+export const TEXT_FIELDS = Object.freeze(["name", "img", "folderName", "parentLabel", "deletedByName"]);
 export const TRASH_FOLDER = "trash";
 export const DEFAULT_DAYS = 7;
 export const MIN_DAYS = 1;
@@ -141,6 +146,37 @@ export function buildEntry({ id, batchId, documentName, data, parent = null, fol
     slot,
     path: slotPath(slot)
   };
+}
+
+/** An entry cut in two: `neutral` (ids, type, dates, size, slot, batch) for the world setting, `detail` (the text) for the GM file. */
+export function splitEntry(entry) {
+  const neutral = { ...entry };
+  const detail = {};
+  for (const key of TEXT_FIELDS) {
+    if (key in neutral) {
+      if (neutral[key]) detail[key] = String(neutral[key]);
+      delete neutral[key];
+    }
+  }
+  return { neutral, detail };
+}
+
+/** The entry as the GM window shows it: the neutral part plus the text (from the details, else legacy text still in the entry). */
+export function mergeEntry(entry, detail = null) {
+  const out = { ...entry };
+  for (const key of TEXT_FIELDS) out[key] = String(detail?.[key] ?? entry?.[key] ?? "");
+  return out;
+}
+
+/** The entry without any text, also for an old one that still carries it. */
+export function neutralEntry(entry) {
+  return splitEntry(entry).neutral;
+}
+
+/** True while the stored index still holds text of deleted documents (written before index version 2). */
+export function needsMigration(raw) {
+  const list = Array.isArray(raw?.entries) ? raw.entries : [];
+  return list.some((entry) => entry && TEXT_FIELDS.some((key) => key in entry));
 }
 
 /** Rows grouped by batch, newest batch first. A batch of one document is a group of one. */

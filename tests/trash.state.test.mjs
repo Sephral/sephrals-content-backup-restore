@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
   DAY_MS, MAX_ENTRIES, buildEntry, capEntries, classifyDeletion, clampDays, countEmbedded, createBatcher, daysLeft,
-  groupBatches, normalizeIndex, payloadSize, pickSlot, pickSlots, planRestore, slotPath, splitExpired
+  groupBatches, mergeEntry, needsMigration, neutralEntry, normalizeIndex, splitEntry, TEXT_FIELDS, payloadSize, pickSlot, pickSlots, planRestore, slotPath, splitExpired
 } from "../scripts/trash-state.mjs";
 
 const NOW = Date.parse("2026-12-04T12:00:00Z");
@@ -120,4 +120,40 @@ test("payload size counts the JSON", () => {
   assert.equal(payloadSize({ a: "bc" }), JSON.stringify({ a: "bc" }).length);
   const loop = {}; loop.self = loop;
   assert.equal(payloadSize(loop), Infinity);
+});
+
+test("the world setting gets no text: splitEntry keeps ids, type, dates, size, slot and batch only", () => {
+  const full = entry(1, { parent: { documentName: "Actor", id: "A", name: "Secret Ogre" } });
+  full.folderName = "Hidden loot";
+  full.img = "icons/secret.webp";
+  const { neutral, detail } = splitEntry(full);
+  for (const key of TEXT_FIELDS) assert.ok(!(key in neutral), key);
+  assert.ok(!JSON.stringify(neutral).includes("Doc 1"));
+  assert.ok(!JSON.stringify(neutral).includes("Secret Ogre"));
+  assert.ok(!JSON.stringify(neutral).includes("Hidden loot"));
+  assert.ok(!JSON.stringify(neutral).includes("Mira"));
+  assert.equal(neutral.id, "e1");
+  assert.equal(neutral.slot, 1);
+  assert.equal(neutral.parentId, "A");
+  assert.deepEqual(detail, { name: "Doc 1", img: "icons/secret.webp", folderName: "Hidden loot", parentLabel: "Secret Ogre", deletedByName: "Mira" });
+});
+
+test("mergeEntry puts the text back, details win over legacy text and a missing detail gives empty strings", () => {
+  const full = entry(1);
+  const { neutral, detail } = splitEntry(full);
+  assert.deepEqual(mergeEntry(neutral, detail), { ...full, folderName: "", parentLabel: "", img: "" });
+  assert.equal(mergeEntry(neutral, null).name, "");
+  assert.equal(mergeEntry(full, { name: "New" }).name, "New");
+  assert.equal(mergeEntry(full, null).name, "Doc 1");
+  assert.ok(!("name" in neutralEntry(full)));
+});
+
+test("an index with text in it needs the migration, a neutral one does not", () => {
+  assert.equal(needsMigration({ entries: [entry(1)] }), true);
+  assert.equal(needsMigration({ entries: [splitEntry(entry(1)).neutral] }), false);
+  assert.equal(needsMigration({ entries: [] }), false);
+  assert.equal(needsMigration(null), false);
+  // normalizing and capping keep a neutral entry neutral
+  const kept = capEntries([splitEntry(entry(1)).neutral]).kept;
+  assert.equal(needsMigration({ entries: kept }), false);
 });
