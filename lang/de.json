@@ -1,5 +1,6 @@
 {
   "scbr.context.label": "Sephral’s Content Backup & Restore",
+  "scbr.menu.title": "Backups",
   "scbr.action.backup": "Backup erstellen",
   "scbr.action.remove": "Backup löschen",
   "scbr.action.cancel": "Abbrechen",

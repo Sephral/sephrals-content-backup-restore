@@ -1,6 +1,7 @@
 import { registerUsage, countFeature, markUsed } from "./usage.mjs";
 import { registerDebugMenu, registerDebugProvider, saveDebugFile as saveSharedDebugFile } from "./debug-file.mjs";
 import { registerHubModule } from "./hub.mjs";
+import { registerTools } from "./menu.mjs";
 import { registerTips, tipUsed, renderTip } from "./tips.mjs";
 import { createEncounterService } from "./encounter-service.mjs";
 import { createEncounterUi } from "./encounter-ui.mjs";
@@ -2536,6 +2537,7 @@ Hooks.once("init", () => {
   console.log(`${MODULE_ID} | Initializing`);
 
   registerHubModule({ moduleId: MODULE_ID, tested: TESTED_VERSIONS });
+  registerTools(MODULE_ID, { tools: [{ id: "backups", title: () => localize("scbr.menu.title", "Backups"), icon: "fa-solid fa-box-archive", category: "tech", order: 15, visible: () => game.user.isGM, open: () => openBackupToolDialog() }] });
   registerTips(MODULE_ID, SCBR_TIPS);
 
   for (const legacyModuleId of LEGACY_MODULE_IDS) {

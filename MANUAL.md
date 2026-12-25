@@ -114,6 +114,16 @@ With the GM’s consent only the active GM’s browser counts, and it sends at m
 
 No names, chat messages, notes, dice results or other content of the world are sent.
 
+## Module tools
+
+When Sephral's modules bring more than two tools, one button in the token controls on the left collects them: *Sephral’s Module Tools* (grid icon). A click opens a small window that lists every tool by name, sorted into categories. With many modules it has a tab for each category, a search and the tools used last. It only shows what this user may use.
+
+The star behind a name keeps a tool in the bar, right below the button, and another click takes it out again. Every user decides this for themselves. Until then a few tools are chosen. Switches that show a state, for example a running recording, always stay in the bar, and so do the buttons of all other modules.
+
+Arrow keys move through the list, Enter opens a tool and Escape closes the window. With one or two tools there is no such button, and the modules keep their own buttons in the bar.
+
+This module is listed as *Backups* for the GM.
+
 ## Debug file
 
 For bug reports, the GM saves one file about all of Sephral’s modules in this world: `Save debug file` in the module settings, or `Save Debug File (Sephral’s Modules)` in the context menu of a chat message. It holds the versions of Foundry, the system and the active modules, the settings of the modules and what they recorded, for Content Backup & Restore the storage folder, the number of backups per document type, backups whose document is gone, the number of encounter states and the storage lock. Backup names and document data are left out. Macros call `game.modules.get("sephrals-content-backup-restore").api.saveDebugFile()`.
