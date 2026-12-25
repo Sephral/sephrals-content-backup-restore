@@ -253,4 +253,17 @@ export function latestForCombat(list, combatId) {
   return normalizeIndex({ snapshots: list }).find((meta) => meta.combatId === combatId && meta.kind !== "safety") ?? null;
 }
 
+/** How long the empty combat tracker offers the start of the last fight. */
+export const LAST_START_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The start of the last fight, for the tracker without a combat: the newest snapshot of a combat start, while it is
+ * younger than a day. `exists` says whether a snapshot can be offered at all.
+ */
+export function lastStart(list, { now = Date.now(), exists = () => true } = {}) {
+  const meta = normalizeIndex({ snapshots: list }).find((entry) => entry.kind === "start" && exists(entry)) ?? null;
+  const age = meta ? now - Date.parse(meta.createdAt) : NaN;
+  return age >= 0 && age < LAST_START_MS ? meta : null;
+}
+
 export const __test__ = { byId, planEmbedded };

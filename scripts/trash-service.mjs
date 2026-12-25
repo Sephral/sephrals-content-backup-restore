@@ -49,7 +49,8 @@ export function createTrashService(ctx) {
     }
   }
 
-  const rawOptions = (options) => !!(options?.scbrEncounterRestore || options?.scbrRestore || options?.scbrTrashRestore);
+  // Restores of this module, and items another of Sephral's modules only hands on: they live on at their new place
+  const rawOptions = (options) => !!(options?.scbrEncounterRestore || options?.scbrRestore || options?.scbrTrashRestore || options?.sephralsMoved);
 
   /* -------------------------------------------- */
   /*  Catching a deletion                          */

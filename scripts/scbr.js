@@ -1725,7 +1725,7 @@ function buildBackupRows(entries, { includeDocumentDetails=false, recoveryMode=f
   const deleteTooltip = foundry.utils.escapeHTML(localize("scbr.action.remove", "Delete Backup"));
 
   return `
-    <div class="scbr-backup-list">
+    <div class="scbr-backup-list is-aligned">
       ${entries.map((entry) => {
         const primaryAction = getEntryPrimaryAction(entry, { recoveryMode });
         const parts = getBackupDisplayParts(entry.backup);

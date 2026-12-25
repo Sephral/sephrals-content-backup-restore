@@ -629,9 +629,65 @@
   }
 }
 
+/* The rows of the backup list share their columns, so kind, document, date and state stand below each other */
+@media (min-width: 721px) {
+  .scbr-backup-list.is-aligned {
+    display: grid;
+    grid-template-columns: fit-content(18rem) auto fit-content(16rem) auto auto 1fr auto;
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+
+  .is-aligned > .scbr-backup-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    gap: 0.6rem;
+  }
+
+  .is-aligned .scbr-backup-main {
+    display: grid;
+    grid-column: 1 / -2;
+    grid-template-columns: subgrid;
+  }
+
+  .is-aligned .scbr-backup-line {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .is-aligned .scbr-pill {
+    justify-self: start;
+  }
+
+  .is-aligned .scbr-backup-title {
+    min-width: 0;
+  }
+
+  .is-aligned .scbr-backup-time {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 /* Encounter snapshots: buttons in the combat tracker and the summary in the confirmation */
 .scbr-encounter-button.scbr-dimmed {
   opacity: 0.45;
+}
+
+/* The empty tracker: back to the start of the last fight */
+.combat-tracker-header .scbr-last-start,
+.scbr-sample-tracker .scbr-last-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: auto;
+  height: auto;
+  min-height: 2rem;
+  margin: 0.5rem 0.5rem 0.25rem;
+  padding: 0.25rem 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .scbr-encounter-summary {

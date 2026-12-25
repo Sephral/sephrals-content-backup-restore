@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  clampKeep, countSnapshot, diffSource, deepEqual, latestForCombat, normalizeIndex, planRestore, snapshotPath,
+  clampKeep, countSnapshot, diffSource, deepEqual, lastStart, latestForCombat, normalizeIndex, planRestore, snapshotPath,
   summarizePlan, trimIndex, buildMeta, pick, TOKEN_KEYS
 } from "../scripts/encounter-state.mjs";
 
@@ -176,4 +176,16 @@ test("index helpers: keep the newest, order, counts, paths", () => {
   assert.equal(built.path, "encounters/Z.json");
   assert.equal(built.round, 1);
   assert.equal(built.sceneName, "Cave");
+});
+
+test("the empty tracker offers the start of the last fight for a day", () => {
+  const now = Date.parse("2026-12-25T20:00:00.000Z");
+  const at = (id, kind, createdAt, sceneId = "S1") => ({ id, kind, createdAt, sceneId, combatId: `C${id}` });
+  const list = [at("a", "start", "2026-12-25T18:00:00.000Z"), at("b", "start", "2026-12-25T19:00:00.000Z"),
+    at("c", "safety", "2026-12-25T19:30:00.000Z"), at("d", "manual", "2026-12-25T19:40:00.000Z")];
+  assert.equal(lastStart(list, { now }).id, "b");
+  assert.equal(lastStart(list, { now, exists: (meta) => meta.id !== "b" }).id, "a");
+  assert.equal(lastStart(list, { now: now + 24 * 60 * 60 * 1000 }), null);
+  assert.equal(lastStart([], { now }), null);
+  assert.equal(lastStart([at("x", "start", "not a date")], { now }), null);
 });

@@ -326,6 +326,9 @@ export function sampleWindows(h) {
         }
         return line;
       };
+      // What the empty tracker offers after a fight
+      const last = document.createElement("div");
+      last.append(h.encounterUi.lastStartButton({ sceneName: sampleText("place"), createdAt: new Date().toISOString() }));
       const menu = [];
       h.encounterUi.addContextEntries({}, menu);
       const list = document.createElement("ul");
@@ -336,7 +339,7 @@ export function sampleWindows(h) {
         item.append(document.createTextNode(entry.label));
         list.append(item);
       }
-      root.append(row(true), document.createElement("hr"), row(false), document.createElement("hr"), list);
+      root.append(row(true), document.createElement("hr"), row(false), document.createElement("hr"), last, document.createElement("hr"), list);
       return root;
     }
   }));

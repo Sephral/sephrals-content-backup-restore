@@ -80,10 +80,42 @@ export function createEncounterUi(ctx, service) {
     return { save, reset };
   }
 
+  /** The button of the tracker without a combat: back to the start of the last fight. */
+  function lastStartButton(meta) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "scbr-last-start";
+    el.dataset.scbrAction = "lastStart";
+    el.dataset.tooltip = ctx.format("scbr.encounter.button.lastStartHint", { scene: meta.sceneName, time: ctx.getTimestampString(meta.createdAt) },
+      `${meta.sceneName}, ${ctx.getTimestampString(meta.createdAt)}. You see what changes before anything happens.`);
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-clock-rotate-left";
+    icon.inert = true;
+    const label = document.createElement("span");
+    label.textContent = ctx.localize("scbr.encounter.button.lastStart", "Bring back the last combat start");
+    el.append(icon, label);
+    return el;
+  }
+
+  /** The arrow of the tracker goes away with its combat. While the fight is fresh, its start stays one click away. */
+  function injectLastStart(root, combat) {
+    root?.querySelector?.(".scbr-last-start")?.remove();
+    const header = root?.querySelector?.(".combat-tracker-header");
+    const meta = combat || !header ? null : service.lastStart();
+    if (!meta) return;
+    const el = lastStartButton(meta);
+    el.addEventListener("click", (event) => {
+      event.preventDefault();
+      void run(() => service.restoreSnapshot(meta.id));
+    });
+    header.append(el);
+  }
+
   /** `renderCombatTracker`: save and reset buttons in the header of the tracker (GM only). */
   function injectTrackerButtons(app, html) {
     if (!game.user?.isGM) return;
     const root = html?.[0] ?? html ?? app?.element;
+    injectLastStart(root, viewedCombat(app));
     const group = root?.querySelector?.(".encounter-controls .control-buttons.right");
     if (!group || group.querySelector(".scbr-encounter-button")) return;
     const combat = viewedCombat(app);
@@ -230,5 +262,5 @@ export function createEncounterUi(ctx, service) {
     }
   }
 
-  return { injectTrackerButtons, addContextEntries, openEncounterManager, saveState, resetCombat, trackerButtons, managerContent, nameContent, deleteContent };
+  return { injectTrackerButtons, addContextEntries, openEncounterManager, saveState, resetCombat, trackerButtons, lastStartButton, managerContent, nameContent, deleteContent };
 }

@@ -33,6 +33,7 @@ What a state holds:
 Where to find it:
 
 * The camera button in the header of the combat tracker saves the state now, with a name. The back arrow button resets the scene to the newest state of this combat. Both are GM only.
+* When the combat is over, its arrow is gone with it. For a day the empty combat tracker then has the button *Bring back the last combat start*. It resets the scene like the arrow does, the fight itself does not come back.
 * The menu of the combat tracker (three dots) has the same two entries and a list of the saved states.
 * The backup window has the button *Encounter states* with the list. There the GM resets to any state, removes one or saves the current state without a combat.
 
@@ -68,6 +69,7 @@ Where to find it:
 * The backup window has the button *Trash* with the number of entries.
 * Every document directory in the sidebar has a small trash button next to *Create* (GM only).
 * After a deletion the GM sees a short notice, for example that the actor is in the trash for 7 days. The setting *Notice after deleting* turns it off.
+* An item that Sephral’s Loot Ledger only hands on to somebody else does not go into the trash, because it still exists.
 
 The list shows for each entry the type, the name, who deleted it and when, how many days are left and a *Restore* button. *Empty trash* asks first and removes everything for good.
 

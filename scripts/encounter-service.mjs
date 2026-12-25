@@ -3,7 +3,7 @@
 // itself is pure and lives in encounter-state.mjs. scbr.js hands in its helpers through `createEncounterService`.
 import {
   SNAPSHOT_VERSION, SNAPSHOT_FOLDER, clampKeep, clone, normalizeIndex, trimIndex, buildMeta, planRestore, summarizePlan,
-  latestForCombat
+  latestForCombat, lastStart
 } from "./encounter-state.mjs";
 
 // Fresh options for every call: core adds keys to the object it gets (a frozen one throws).
@@ -293,11 +293,12 @@ export function createEncounterService(ctx) {
     return lines;
   }
 
-  function confirmContent(meta, summary, { safety }) {
+  function confirmContent(meta, summary, { safety, combatGone = false }) {
     const items = describeSummary(summary).map((line) => `<li>${ctx.escapeHtml(line)}</li>`).join("");
     const kept = [];
     if (summary.tokensAdded) kept.push(ctx.format("scbr.encounter.summary.tokensKept", { count: summary.tokensAdded }, `${summary.tokensAdded} tokens added since stay on the scene.`));
     if (summary.missingActors) kept.push(ctx.format("scbr.encounter.summary.missing", { count: summary.missingActors }, `${summary.missingActors} characters no longer exist and are skipped.`));
+    if (combatGone) kept.push(ctx.localize("scbr.encounter.confirm.combatGone", "The fight itself is over and does not come back. Add the tokens to a new one afterwards."));
     const warning = ctx.getCompatibilityWarning(meta);
     return `<p>${ctx.escapeHtml(ctx.format("scbr.encounter.confirm.body", { name: meta.name, scene: meta.sceneName, time: ctx.getTimestampString(meta.createdAt) },
         `Reset the scene '${meta.sceneName}' to the state '${meta.name}' (${ctx.getTimestampString(meta.createdAt)})?`))}</p>
@@ -310,10 +311,10 @@ export function createEncounterService(ctx) {
         <p><small>${ctx.escapeHtml(ctx.localize("scbr.encounter.confirm.scope", "Only the scene, the combat and the characters of this snapshot are touched."))}</small></p>`;
   }
 
-  async function confirmRestore(meta, summary, { safety }) {
+  async function confirmRestore(meta, summary, options) {
     return foundry.applications.api.DialogV2.confirm({
       window: { title: ctx.localize("scbr.encounter.confirm.title", "Reset the encounter") },
-      content: confirmContent(meta, summary, { safety }),
+      content: confirmContent(meta, summary, options),
       yes: { label: ctx.localize("scbr.encounter.confirm.yes", "Reset") },
       no: { label: ctx.localize("scbr.action.cancel", "Cancel") },
       rejectClose: false,
@@ -341,7 +342,8 @@ export function createEncounterService(ctx) {
       return { done: false, summary, remaining: 0 };
     }
     const safety = ctx.isSafetyBackupEnabled();
-    if (confirm && !await confirmRestore(meta, summary, { safety })) return { done: false, summary, remaining: 0 };
+    const combatGone = !!saved.combat && !game.combats.get(saved.combat.id);
+    if (confirm && !await confirmRestore(meta, summary, { safety, combatGone })) return { done: false, summary, remaining: 0 };
 
     if (safety) {
       const live = readLiveState(saved);
@@ -385,6 +387,10 @@ export function createEncounterService(ctx) {
   return {
     captureState, readLiveState, saveSnapshot, saveCurrent, loadSnapshot, deleteSnapshot, restoreSnapshot, onCombatStart,
     listSnapshots: readIndex, latestForCombat: (combatId) => latestForCombat(readIndex(), combatId),
+    lastStart: () => lastStart(readIndex(), {
+      // a fight that still runs on another scene has its own arrow
+      exists: (meta) => !!game.scenes.get(meta.sceneId) && !game.combats.get(meta.combatId)
+    }),
     planFor, applyPlan, describeSummary, describeState, snapshotTitle, keepCount, confirmContent
   };
 }
